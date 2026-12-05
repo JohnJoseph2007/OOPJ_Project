@@ -1,77 +1,47 @@
 import javax.swing.*;
-import javax.swing.event.*;
-import javax.swing.table.*;
 import java.awt.event.*;
 import java.sql.*;
 
 class BillingSystem {
-	static final String URL = "jdbc:mysql://localhost:3306/billing_db";
+	static final String URL = "jdbc:mysql://localhost:3306/billing_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true";
 	static final String USER = "root";
 	static final String PASSWORD = "root";
 	static Connection con;
+	static double total = 0;
 
 	static void showBills() {
 		JFrame bf;
-		JLabel label1, label2;
-		DefaultTableModel billModel, itemModel;
-		JTable billTable, itemTable;
-		JScrollPane scroll1, scroll2;
+		JLabel label;
+		JTextArea area;
+		JScrollPane scroll;
 		Statement st;
 		ResultSet rs;
 		bf = new JFrame("Past Bills");
 		bf.setSize(700, 600);
 		bf.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 		bf.setLayout(null);
-		label1 = new JLabel("All Bills");
-		label1.setFont(label1.getFont().deriveFont(16f));
-		label1.setBounds(30, 10, 200, 30);
-		billModel = new DefaultTableModel(new String[]{"Bill No", "Customer", "Date", "Total"}, 0);
-		billTable = new JTable(billModel);
-		billTable.setDefaultEditor(Object.class, null);
-		scroll1 = new JScrollPane(billTable);
-		scroll1.setBounds(30, 45, 620, 220);
-		label2 = new JLabel("Items in the selected bill");
-		label2.setFont(label2.getFont().deriveFont(16f));
-		label2.setBounds(30, 280, 300, 30);
-		itemModel = new DefaultTableModel(new String[]{"Item", "Price", "Quantity", "Amount"}, 0);
-		itemTable = new JTable(itemModel);
-		itemTable.setDefaultEditor(Object.class, null);
-		scroll2 = new JScrollPane(itemTable);
-		scroll2.setBounds(30, 315, 620, 220);
-		bf.add(label1);
-		bf.add(scroll1);
-		bf.add(label2);
-		bf.add(scroll2);
+		label = new JLabel("All Bills");
+		label.setFont(label.getFont().deriveFont(16f));
+		label.setBounds(30, 10, 200, 30);
+		area = new JTextArea();
+		area.setEditable(false);
+		scroll = new JScrollPane(area);
+		scroll.setBounds(30, 45, 620, 500);
+		bf.add(label);
+		bf.add(scroll);
 		try {
 			st = con.createStatement();
-			rs = st.executeQuery("SELECT bill_id, customer_name, DATE_FORMAT(bill_date, '%d-%m-%Y %H:%i'), grand_total FROM bills ORDER BY bill_id DESC");
+			rs = st.executeQuery("SELECT bill_id, customer_name, DATE_FORMAT(bill_date, '%d-%m-%Y %H:%i') AS bill_date, items, grand_total FROM bills ORDER BY bill_id DESC");
 			while (rs.next()) {
-				billModel.addRow(new Object[]{rs.getInt(1), rs.getString(2), rs.getString(3), rs.getDouble(4)});
+				area.append("Bill No: " + rs.getInt("bill_id") + "\n");
+				area.append("Customer: " + rs.getString("customer_name") + "\n");
+				area.append("Date: " + rs.getString("bill_date") + "\n");
+				area.append(rs.getString("items"));
+				area.append("Grand Total: Rs. " + rs.getString("grand_total") + "\n\n");
 			}
 		} catch (SQLException e) {
 			JOptionPane.showMessageDialog(bf, "Could not load the bills: " + e.getMessage());
 		}
-		billTable.getSelectionModel().addListSelectionListener(new ListSelectionListener() {
-			public void valueChanged(ListSelectionEvent ob) {
-				PreparedStatement ps;
-				ResultSet rs2;
-				int row;
-				row = billTable.getSelectedRow();
-				if (!ob.getValueIsAdjusting() && row >= 0) {
-					itemModel.setRowCount(0);
-					try {
-						ps = con.prepareStatement("SELECT item_name, price, quantity, amount FROM bill_items WHERE bill_id = ?");
-						ps.setInt(1, (Integer) billModel.getValueAt(row, 0));
-						rs2 = ps.executeQuery();
-						while (rs2.next()) {
-							itemModel.addRow(new Object[]{rs2.getString(1), rs2.getDouble(2), rs2.getInt(3), rs2.getDouble(4)});
-						}
-					} catch (SQLException e) {
-						JOptionPane.showMessageDialog(bf, "Could not load the items: " + e.getMessage());
-					}
-				}
-			}
-		});
 		bf.setVisible(true);
 	}
 
@@ -80,15 +50,13 @@ class BillingSystem {
 		JLabel nameLabel, itemLabel, priceLabel, qtyLabel, totalLabel;
 		JTextField nameField, itemField, priceField, qtyField;
 		JButton addBtn, printBtn, newBtn, viewBtn;
-		DefaultTableModel model;
-		JTable table;
+		JTextArea billArea;
 		JScrollPane scroll;
 		Statement st;
 		try {
 			con = DriverManager.getConnection(URL, USER, PASSWORD);
 			st = con.createStatement();
-			st.executeUpdate("CREATE TABLE IF NOT EXISTS bills (bill_id INT AUTO_INCREMENT PRIMARY KEY, customer_name VARCHAR(100), bill_date DATETIME DEFAULT CURRENT_TIMESTAMP, grand_total DOUBLE)");
-			st.executeUpdate("CREATE TABLE IF NOT EXISTS bill_items (item_id INT AUTO_INCREMENT PRIMARY KEY, bill_id INT, item_name VARCHAR(100), price DOUBLE, quantity INT, amount DOUBLE, FOREIGN KEY (bill_id) REFERENCES bills(bill_id))");
+			st.executeUpdate("CREATE TABLE IF NOT EXISTS bills (bill_id INT AUTO_INCREMENT PRIMARY KEY, customer_name VARCHAR(100), bill_date DATETIME DEFAULT CURRENT_TIMESTAMP, items TEXT, grand_total DECIMAL(10,2))");
 		} catch (SQLException e) {
 			JOptionPane.showMessageDialog(null, "Could not connect to the database: " + e.getMessage());
 			System.exit(0);
@@ -115,10 +83,9 @@ class BillingSystem {
 		qtyField.setBounds(505, 65, 60, 30);
 		addBtn = new JButton("Add Item");
 		addBtn.setBounds(580, 65, 100, 30);
-		model = new DefaultTableModel(new String[]{"Item", "Price", "Quantity", "Amount"}, 0);
-		table = new JTable(model);
-		table.setDefaultEditor(Object.class, null);
-		scroll = new JScrollPane(table);
+		billArea = new JTextArea();
+		billArea.setEditable(false);
+		scroll = new JScrollPane(billArea);
 		scroll.setBounds(30, 115, 650, 285);
 		totalLabel = new JLabel("");
 		totalLabel.setFont(totalLabel.getFont().deriveFont(20f));
@@ -146,77 +113,45 @@ class BillingSystem {
 		addBtn.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent ob) {
 				String item;
-				double price;
+				double price, amount;
 				int qty;
-				item = itemField.getText().trim();
-				if (item.equals("")) {
-					JOptionPane.showMessageDialog(f, "Enter the item name");
-				} else {
-					try {
-						price = Double.parseDouble(priceField.getText().trim());
-						qty = Integer.parseInt(qtyField.getText().trim());
-						if (price <= 0 || qty <= 0) {
-							JOptionPane.showMessageDialog(f, "Price and quantity must be greater than zero");
-						} else {
-							model.addRow(new Object[]{item, price, qty, price * qty});
-							itemField.setText("");
-							priceField.setText("");
-							qtyField.setText("");
-							itemField.requestFocus();
-						}
-					} catch (NumberFormatException e) {
-						JOptionPane.showMessageDialog(f, "Enter a valid price and quantity");
+				try {
+					item = itemField.getText().trim();
+					price = Double.parseDouble(priceField.getText().trim());
+					qty = Integer.parseInt(qtyField.getText().trim());
+					if (item.equals("") || price <= 0 || qty <= 0) {
+						JOptionPane.showMessageDialog(f, "Enter a valid item name, price and quantity");
+					} else {
+						amount = price * qty;
+						total = total + amount;
+						billArea.append(item + "  " + price + " x " + qty + " = " + String.format("%.2f", amount) + "\n");
+						itemField.setText("");
+						priceField.setText("");
+						qtyField.setText("");
 					}
+				} catch (NumberFormatException e) {
+					JOptionPane.showMessageDialog(f, "Enter a valid item name, price and quantity");
 				}
 			}
 		});
 		printBtn.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent ob) {
-				PreparedStatement ps1, ps2;
-				ResultSet rs;
+				PreparedStatement ps;
 				String cname;
-				double total;
-				int i, id;
 				cname = nameField.getText().trim();
-				total = 0;
-				if (cname.equals("")) {
-					JOptionPane.showMessageDialog(f, "Enter the customer name");
-				} else if (model.getRowCount() == 0) {
-					JOptionPane.showMessageDialog(f, "Add at least one item to the bill");
+				if (cname.equals("") || total == 0) {
+					JOptionPane.showMessageDialog(f, "Enter the customer name and add at least one item");
 				} else {
-					for (i = 0; i < model.getRowCount(); i++) {
-						total = total + (Double) model.getValueAt(i, 3);
-					}
 					try {
-						con.setAutoCommit(false);
-						ps1 = con.prepareStatement("INSERT INTO bills (customer_name, grand_total) VALUES (?, ?)", Statement.RETURN_GENERATED_KEYS);
-						ps1.setString(1, cname);
-						ps1.setDouble(2, total);
-						ps1.executeUpdate();
-						rs = ps1.getGeneratedKeys();
-						rs.next();
-						id = rs.getInt(1);
-						ps2 = con.prepareStatement("INSERT INTO bill_items (bill_id, item_name, price, quantity, amount) VALUES (?, ?, ?, ?, ?)");
-						for (i = 0; i < model.getRowCount(); i++) {
-							ps2.setInt(1, id);
-							ps2.setString(2, (String) model.getValueAt(i, 0));
-							ps2.setDouble(3, (Double) model.getValueAt(i, 1));
-							ps2.setInt(4, (Integer) model.getValueAt(i, 2));
-							ps2.setDouble(5, (Double) model.getValueAt(i, 3));
-							ps2.executeUpdate();
-						}
-						con.commit();
-						con.setAutoCommit(true);
-						totalLabel.setText(String.format("Bill No. %d   Grand Total: Rs. %.2f", id, total));
+						ps = con.prepareStatement("INSERT INTO bills (customer_name, items, grand_total) VALUES (?, ?, ?)");
+						ps.setString(1, cname);
+						ps.setString(2, billArea.getText());
+						ps.setDouble(3, total);
+						ps.executeUpdate();
+						totalLabel.setText("Grand Total: Rs. " + String.format("%.2f", total));
 						addBtn.setEnabled(false);
 						printBtn.setEnabled(false);
 					} catch (SQLException e) {
-						try {
-							con.rollback();
-							con.setAutoCommit(true);
-						} catch (SQLException e2) {
-							JOptionPane.showMessageDialog(f, "Could not undo the bill: " + e2.getMessage());
-						}
 						JOptionPane.showMessageDialog(f, "Could not save the bill: " + e.getMessage());
 					}
 				}
@@ -224,12 +159,13 @@ class BillingSystem {
 		});
 		newBtn.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent ob) {
-				model.setRowCount(0);
+				billArea.setText("");
 				nameField.setText("");
 				itemField.setText("");
 				priceField.setText("");
 				qtyField.setText("");
 				totalLabel.setText("");
+				total = 0;
 				addBtn.setEnabled(true);
 				printBtn.setEnabled(true);
 			}
